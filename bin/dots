@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOTS_VERSION="1.6.3"
+DOTS_VERSION="1.6.4"
 
 BOLD="\033[1m"
 BLUE="\033[1;34m"
@@ -38,6 +38,11 @@ resolve_tools_dir() {
   done
   local candidate
   candidate="$(cd -P "$(dirname "$source")" && pwd)"
+
+  # A Homebrew install is not a tools clone
+  case "$candidate" in
+    */Cellar/alleyuup/*) return 1 ;;
+  esac
 
   # bin/dots lives inside the tools repo; ask git for the repo root.
   # Require bin/alleyuup so an unrelated parent repo (e.g. /opt/homebrew) is ignored.
@@ -510,6 +515,24 @@ cmd_clean() {
   else
     printf "${GREEN}✓ Removed %d stale backup(s).${RESET}\n" "$removed"
   fi
+}
+
+resolve_self_path() {
+  local source="${BASH_SOURCE[0]}"
+  while [[ -L "$source" ]]; do
+    local dir
+    dir="$(cd -P "$(dirname "$source")" && pwd)"
+    source="$(readlink "$source")"
+    [[ "$source" != /* ]] && source="$dir/$source"
+  done
+  printf '%s/%s\n' "$(cd -P "$(dirname "$source")" && pwd)" "$(basename "$source")"
+}
+
+is_homebrew_managed() {
+  case "${1:-}" in
+    */Cellar/alleyuup/*) return 0 ;;
+  esac
+  return 1
 }
 
 cmd_lint() {
@@ -1070,7 +1093,9 @@ case "$COMMAND" in
     printf "%s\n" "$REPO_DIR"
     ;;
   -v|--version|version)
-    if tools_dir="$(resolve_tools_dir 2>/dev/null)"; then
+    if is_homebrew_managed "$(resolve_self_path)"; then
+      printf "dots v%s (Homebrew)\n" "$DOTS_VERSION"
+    elif tools_dir="$(resolve_tools_dir 2>/dev/null)"; then
       printf "dots v%s (r%s, %s)\n" "$DOTS_VERSION" "$(git -C "$tools_dir" rev-list --count HEAD 2>/dev/null || echo 0)" "$(git -C "$tools_dir" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     else
       printf "dots v%s (standalone)\n" "$DOTS_VERSION"

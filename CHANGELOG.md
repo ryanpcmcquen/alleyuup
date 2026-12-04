@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.4
+
+- `dots` reports `(Homebrew)` and refuses to treat the Homebrew prefix as a tools clone.
+
 ## 1.6.3
 
 - Fix Homebrew installs treating `/opt/homebrew` (itself a git repo) as the tools repo.
