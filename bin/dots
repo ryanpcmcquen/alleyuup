@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOTS_VERSION="1.6.2"
+DOTS_VERSION="1.6.3"
 
 BOLD="\033[1m"
 BLUE="\033[1;34m"
@@ -39,11 +39,12 @@ resolve_tools_dir() {
   local candidate
   candidate="$(cd -P "$(dirname "$source")" && pwd)"
 
-  # bin/dots lives inside the tools repo; ask git for the repo root
+  # bin/dots lives inside the tools repo; ask git for the repo root.
+  # Require bin/alleyuup so an unrelated parent repo (e.g. /opt/homebrew) is ignored.
   if command -v git >/dev/null 2>&1; then
     local top=""
     top="$(git -C "$candidate" rev-parse --show-toplevel 2>/dev/null || true)"
-    if [[ -n "$top" ]] && [[ -d "$top/.git" ]] && [[ "$top" != "$HOME" ]]; then
+    if [[ -n "$top" ]] && [[ -d "$top/.git" ]] && [[ -f "$top/bin/alleyuup" ]] && [[ "$top" != "$HOME" ]]; then
       printf "%s\n" "$top"
       return 0
     fi

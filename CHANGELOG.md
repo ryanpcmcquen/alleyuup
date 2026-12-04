@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.3
+
+- Fix Homebrew installs treating `/opt/homebrew` (itself a git repo) as the tools repo.
+- Report `(Homebrew)` as the version source instead of a git revision.
+
 ## 1.6.2
 
 - Add a Homebrew formula (`brew install ryanpcmcquen/tap/alleyuup`) and skip self-update when managed by Homebrew.

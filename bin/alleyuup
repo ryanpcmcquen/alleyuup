@@ -11,7 +11,7 @@ export HOMEBREW_NO_ASK=1
 export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}"
 export GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-30}"
 
-ALLEYUUP_VERSION="1.6.2"
+ALLEYUUP_VERSION="1.6.3"
 TOOLS_REPO="ryanpcmcquen/alleyuup"
 TOOLS_REPO_HTTPS="https://github.com/${TOOLS_REPO}.git"
 TOOLS_RAW_BASE="https://raw.githubusercontent.com/${TOOLS_REPO}/main/bin"
@@ -219,18 +219,19 @@ resolve_self_repo() {
   local candidate
   candidate="$(dirname "$(resolve_self_path)")"
 
-  # bin/alleyuup lives inside the tools repo; ask git for the repo root
+  # bin/alleyuup lives inside the tools repo; ask git for the repo root.
+  # Require bin/alleyuup so an unrelated parent repo (e.g. /opt/homebrew) is ignored.
   if command -v git >/dev/null 2>&1; then
     local top=""
     top="$(git -C "$candidate" rev-parse --show-toplevel 2>/dev/null || true)"
-    if [[ -n "$top" ]] && [[ -d "$top/.git" ]]; then
+    if [[ -n "$top" ]] && [[ -d "$top/.git" ]] && [[ -f "$top/bin/alleyuup" ]]; then
       printf "%s\n" "$top"
       return 0
     fi
   fi
 
   # Fallback for a flat layout (e.g. a Gist clone)
-  if [[ -d "$candidate/.git" ]]; then
+  if [[ -d "$candidate/.git" ]] && [[ -f "$candidate/alleyuup" ]]; then
     printf "%s\n" "$candidate"
     return 0
   fi
@@ -345,6 +346,11 @@ configure_machine_repo() {
 }
 
 get_version_string() {
+  if is_homebrew_managed "$(resolve_self_path)"; then
+    printf "%s (Homebrew)" "$ALLEYUUP_VERSION"
+    return 0
+  fi
+
   local repo
   if repo="$(resolve_self_repo 2>/dev/null)"; then
     local sha count dirty=""

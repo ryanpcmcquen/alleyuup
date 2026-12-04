@@ -197,6 +197,15 @@ if is_homebrew_managed "/Users/example/bin/alleyuup"; then echo "clone-yes"; els
 check_contains "detects a Homebrew install" "brew-yes" "$brew_detect_out"
 check_contains "treats a clone as not Homebrew-managed" "clone-no" "$brew_detect_out"
 
+printf '\nrepo root detection\n'
+rd_root="$(mktemp -d "${TMPDIR:-/tmp}/alleyuup-root.XXXXXX")"
+mkdir -p "$rd_root/parent/sub"
+git -C "$rd_root/parent" init -q -b main
+cp "$ALLEYUUP" "$rd_root/parent/sub/alleyuup"
+rd_out="$(ALLEYUUP_SOURCE_ONLY=1 ALLEYUUP_CONFIG="$PLAIN_CONFIG" bash -c 'set --; source "$1" >/dev/null 2>&1; resolve_self_repo || echo none' _ "$rd_root/parent/sub/alleyuup")"
+check "ignores a parent repo without bin/alleyuup" "none" "$rd_out"
+rm -rf "$rd_root"
+
 printf '\nCLI: json summary\n'
 json_out="$(ALLEYUUP_CONFIG="$PLAIN_CONFIG" ALLEYUUP_LOCK_DIR="${TMPDIR:-/tmp}/alleyuup-json-test.lock" "$ALLEYUUP" --json --only self-update --dry-run 2>/dev/null)"
 check "json output starts with an object" "{" "${json_out:0:1}"
