@@ -1,0 +1,24 @@
+# Changelog
+
+## 1.6.2
+
+- Add a Homebrew formula (`brew install ryanpcmcquen/tap/alleyuup`) and skip self-update when managed by Homebrew.
+- Respect `NO_COLOR` and disable colors when stdout is not a TTY, so logs stay plain.
+- Add `--json` for a machine-readable run summary (human output moves to stderr).
+- Make `dots schedule` accept `--day` and `--hour` (`dots schedule install --day WED --hour 3`).
+- `alleyuup --check` reports `git describe` and the latest tag.
+- CI: add an `install.sh` smoke test and `actionlint`.
+
+## 1.6.1
+
+- Relicense under ISC (matching Scribe and Flint).
+
+## 1.6.0
+
+- First release as a GitHub repository: `bin/`, `completions/`, `tests/`, LICENSE, and CI.
+- Public history scrubbed of machine identifiers and personal email addresses.
+
+## 1.5.0
+
+- Whole-run watchdog, per-operation network timeouts, and stale-lock reclamation.
+- `dots doctor`, `dots restore`, `dots schedule`, and a sandboxed test suite.

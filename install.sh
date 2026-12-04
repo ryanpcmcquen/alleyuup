@@ -23,7 +23,7 @@ else
     git clone "git@github.com:${REPO}.git" "$TOOLS_DIR"
   fi
   # Prefer SSH once authentication is known to work
-  if ssh -o BatchMode=yes -o ConnectTimeout=3 -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
+  if [[ "$(ssh -o BatchMode=yes -o ConnectTimeout=3 -T git@github.com 2>&1 || true)" == *"successfully authenticated"* ]]; then
     git -C "$TOOLS_DIR" remote set-url origin "git@github.com:${REPO}.git"
   fi
 fi

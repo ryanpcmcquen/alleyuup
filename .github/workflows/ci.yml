@@ -30,6 +30,23 @@ jobs:
             echo "shellcheck not available; skipping"
           fi
 
+      - name: actionlint
+        if: runner.os == 'macOS'
+        run: |
+          brew install actionlint
+          actionlint
+
+      - name: Installer smoke test
+        run: |
+          tmp="$(mktemp -d)"
+          ALLEYUUP_TOOLS_DIR="$tmp/tools" \
+          ALLEYUUP_BIN_DIR="$tmp/bin" \
+          XDG_CONFIG_HOME="$tmp/config" \
+          XDG_DATA_HOME="$tmp/data" \
+          bash install.sh
+          "$tmp/bin/alleyuup" --version
+          "$tmp/bin/dots" --version
+
       - name: Tests
         run: |
           bash tests/test-alleyuup.sh

@@ -125,6 +125,15 @@ check_contains "plist enables notifications" "<key>ALLEYUUP_NOTIFY</key>" "$plis
 check_contains "plist uses the requested hour" "<integer>4</integer>" "$plist_out"
 check "plist avoids duplicate launchd logging" "0" "$(printf '%s\n' "$plist_out" | grep -c 'StandardOutPath' || true)"
 
+plist_day_out="$("$DOTS" schedule print --day WED --hour 5 2>&1)"
+check_contains "plist honors --day" "<integer>3</integer>" "$plist_day_out"
+check_contains "plist honors --hour" "<integer>5</integer>" "$plist_day_out"
+
+"$DOTS" schedule print --day FUNDAY >/dev/null 2>&1
+check_exit "invalid --day exits non-zero" "1" "$?"
+bad_day_out="$("$DOTS" schedule print --day FUNDAY 2>&1)"
+check_contains "invalid --day is explained" "Day must be SUN..SAT" "$bad_day_out"
+
 printf '\nsync (push)\n'
 git init -q --bare "$sandbox/origin.git"
 git -C "$repo" remote add origin "$sandbox/origin.git"

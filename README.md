@@ -19,7 +19,15 @@ A small, dependency-free macOS upgrade script (`alleyuup`) and a per-machine dot
 curl -fsSL https://raw.githubusercontent.com/ryanpcmcquen/alleyuup/main/install.sh | bash
 ```
 
-This clones the repo to `~/code/alleyuup` and links `alleyuup`, `dots`, and their Fish/Zsh completions. Then connect this machine's config Gist:
+Or with Homebrew:
+
+```sh
+brew install ryanpcmcquen/tap/alleyuup
+```
+
+Both install `alleyuup`, `dots`, and their Fish/Zsh completions. A Homebrew install upgrades with `brew upgrade alleyuup`; the script detects this and skips self-update so it never overwrites the Cellar copy.
+
+Then connect this machine's config Gist:
 
 ```sh
 dots repo    # existing Gist ID/URL, a local path, or 'new'
@@ -34,6 +42,7 @@ dots link
 alleyuup                    # self-update, then run every enabled step
 alleyuup --fast             # skip macOS software updates (alias: --no-macos)
 alleyuup --dry-run          # show what would change, change nothing
+alleyuup --json             # JSON run summary on stdout (human output to stderr)
 alleyuup --only brew,mas    # run only these steps
 alleyuup --skip npm,repos   # run everything except these
 alleyuup --config           # edit ~/.config/alleyuup/config
@@ -66,7 +75,7 @@ dots clean [keep]            # prune stale .bak backups (keeps newest 3)
 dots doctor                  # links, completions, repo, PATH, run state, schedule
 dots restore [--schedule]    # brew bundle + link (+ weekly job) on a new machine
 dots lint                    # bash -n, shellcheck, both test suites
-dots schedule install|status|print|remove [hour]
+dots schedule install|status|print|remove [--day NAME|N] [--hour H]
 dots repo [target]           # view or change this machine's config repo
 dots path                    # print the config repo path
 ```

@@ -190,6 +190,21 @@ check_contains "mas sudo failure explains itself" "need sudo" "$mas_sudo_out"
 watchdog_out="$(run_helper "" 'ALLEYUUP_MAX_RUNTIME=0; start_watchdog; [[ -z "$WATCHDOG_PID" ]] && echo "disabled"')"
 check_contains "watchdog is disabled when MAX_RUNTIME=0" "disabled" "$watchdog_out"
 
+brew_detect_out="$(run_helper "" '
+if is_homebrew_managed "/opt/homebrew/Cellar/alleyuup/1.6.2/bin/alleyuup"; then echo "brew-yes"; else echo "brew-no"; fi
+if is_homebrew_managed "/Users/example/bin/alleyuup"; then echo "clone-yes"; else echo "clone-no"; fi
+')"
+check_contains "detects a Homebrew install" "brew-yes" "$brew_detect_out"
+check_contains "treats a clone as not Homebrew-managed" "clone-no" "$brew_detect_out"
+
+printf '\nCLI: json summary\n'
+json_out="$(ALLEYUUP_CONFIG="$PLAIN_CONFIG" ALLEYUUP_LOCK_DIR="${TMPDIR:-/tmp}/alleyuup-json-test.lock" "$ALLEYUUP" --json --only self-update --dry-run 2>/dev/null)"
+check "json output starts with an object" "{" "${json_out:0:1}"
+check_contains "json includes the version" '"version":"' "$json_out"
+check_contains "json reports overall status" '"status":"ok"' "$json_out"
+check_contains "json lists planned steps" '"status":"planned"' "$json_out"
+check_contains "json includes the failed list" '"failed":[' "$json_out"
+
 printf '\nwatchdog does not block the repo step\n'
 wd_root="$(mktemp -d "${TMPDIR:-/tmp}/alleyuup-wd.XXXXXX")"
 mkdir -p "$wd_root/home/bin" "$wd_root/code/proj/.git" "$wd_root/lock-parent"

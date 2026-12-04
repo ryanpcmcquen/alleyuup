@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOTS_VERSION="1.6.1"
+DOTS_VERSION="1.6.2"
 
 BOLD="\033[1m"
 BLUE="\033[1;34m"
@@ -9,6 +9,11 @@ GREEN="\033[1;32m"
 YELLOW="\033[1;33m"
 RED="\033[1;31m"
 RESET="\033[0m"
+
+# Respect NO_COLOR and plain (non-TTY) output such as logs
+if [[ -n "${NO_COLOR:-}" ]] || { [[ ! -t 1 ]] && [[ -z "${FORCE_COLOR:-}" ]]; }; then
+  BOLD=""; BLUE=""; GREEN=""; YELLOW=""; RED=""; RESET=""
+fi
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dots"
 REPO_CONFIG_FILE="$CONFIG_DIR/repo"
@@ -269,7 +274,7 @@ Commands:
   doctor            Health check: links, completions, repo, PATH, schedule
   restore [--schedule]  Install Brewfile packages, link configs, optionally schedule
   lint              Syntax-check the scripts and run the test suite
-  schedule [...]    Weekly launchd run: 'install [hour]', 'status', 'print', or 'remove'
+  schedule [...]    Weekly launchd run: 'install [--day NAME] [--hour H]', 'status', 'print', 'remove'
   repo [target]     View or change the config repo for this machine (path, Gist ID/URL, or 'new')
   path              Print the path to this machine's config repo
   -h, --help        Show this help message
@@ -563,8 +568,35 @@ cmd_lint() {
   return $failed
 }
 
+weekday_number() {
+  case "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')" in
+    SUN|SUNDAY|0|7) printf '0\n' ;;
+    MON|MONDAY|1) printf '1\n' ;;
+    TUE|TUESDAY|2) printf '2\n' ;;
+    WED|WEDNESDAY|3) printf '3\n' ;;
+    THU|THURSDAY|4) printf '4\n' ;;
+    FRI|FRIDAY|5) printf '5\n' ;;
+    SAT|SATURDAY|6) printf '6\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+weekday_name() {
+  case "$1" in
+    0) printf 'Sunday\n' ;;
+    1) printf 'Monday\n' ;;
+    2) printf 'Tuesday\n' ;;
+    3) printf 'Wednesday\n' ;;
+    4) printf 'Thursday\n' ;;
+    5) printf 'Friday\n' ;;
+    6) printf 'Saturday\n' ;;
+    *) printf 'day %s\n' "$1" ;;
+  esac
+}
+
 schedule_plist_content() {
   local hour="$1"
+  local day="$2"
   local label="com.ryanmcquen.alleyuup"
   local log="$HOME/Library/Logs/alleyuup.log"
 
@@ -594,7 +626,7 @@ schedule_plist_content() {
   <key>StartCalendarInterval</key>
   <dict>
     <key>Weekday</key>
-    <integer>0</integer>
+    <integer>$day</integer>
     <key>Hour</key>
     <integer>$hour</integer>
     <key>Minute</key>
@@ -606,15 +638,55 @@ PLIST
 }
 
 cmd_schedule() {
-  local action="${1:-status}"
-  local hour="${2:-3}"
+  local action="status"
+  local day=0
+  local hour=3
+  local arg=""
   local label="com.ryanmcquen.alleyuup"
   local plist_dir="$HOME/Library/LaunchAgents"
   local plist="$plist_dir/$label.plist"
   local log="$HOME/Library/Logs/alleyuup.log"
 
+  while (( $# > 0 )); do
+    arg="$1"
+    shift
+    case "$arg" in
+      install|status|print|remove|uninstall)
+        action="$arg"
+        ;;
+      --day)
+        day="${1:-}"
+        (( $# > 0 )) && shift
+        ;;
+      --day=*)
+        day="${arg#--day=}"
+        ;;
+      --hour)
+        hour="${1:-}"
+        (( $# > 0 )) && shift
+        ;;
+      --hour=*)
+        hour="${arg#--hour=}"
+        ;;
+      [0-9]*)
+        hour="$arg"
+        ;;
+      *)
+        printf "${RED}Unknown schedule option: %s${RESET}\n" "$arg" >&2
+        printf "Usage: dots schedule [install|status|print|remove] [--day NAME|N] [--hour H]\n" >&2
+        exit 1
+        ;;
+    esac
+  done
+
   if ! [[ "$hour" =~ ^[0-9]+$ ]] || (( hour < 0 || hour > 23 )); then
     printf "${RED}Hour must be 0-23.${RESET}\n" >&2
+    exit 1
+  fi
+
+  local day_num=""
+  if ! day_num="$(weekday_number "$day")"; then
+    printf "${RED}Day must be SUN..SAT (0-7).${RESET}\n" >&2
     exit 1
   fi
 
@@ -629,22 +701,22 @@ cmd_schedule() {
           printf "Loaded: ${YELLOW}no${RESET}\n"
         fi
       else
-        printf "Not scheduled. Run 'dots schedule install [hour]'.\n"
+        printf "Not scheduled. Run 'dots schedule install [--day NAME] [--hour H]'.\n"
       fi
       ;;
     print)
-      schedule_plist_content "$hour"
+      schedule_plist_content "$hour" "$day_num"
       ;;
     install)
       mkdir -p "$plist_dir" "$(dirname "$log")"
-      schedule_plist_content "$hour" > "$plist"
+      schedule_plist_content "$hour" "$day_num" > "$plist"
       launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
       if launchctl bootstrap "gui/$(id -u)" "$plist" >/dev/null 2>&1; then
         :
       else
         launchctl load -w "$plist" >/dev/null 2>&1 || true
       fi
-      printf "${GREEN}✓ Scheduled weekly (Sunday %02d:00) -> %s${RESET}\n" "$hour" "$plist"
+      printf "${GREEN}✓ Scheduled weekly (%s %02d:00) -> %s${RESET}\n" "$(weekday_name "$day_num")" "$hour" "$plist"
       printf "  Log: %s (rotated automatically)\n" "$log"
       ;;
     remove|uninstall)
@@ -653,7 +725,7 @@ cmd_schedule() {
       printf "${GREEN}✓ Removed schedule.${RESET}\n"
       ;;
     *)
-      printf "${RED}Usage: dots schedule [install|status|remove] [hour]${RESET}\n" >&2
+      printf "${RED}Usage: dots schedule [install|status|print|remove] [--day NAME|N] [--hour H]${RESET}\n" >&2
       exit 1
       ;;
   esac
@@ -987,7 +1059,7 @@ case "$COMMAND" in
     cmd_restore "${1:-}"
     ;;
   schedule|sched)
-    cmd_schedule "${1:-status}" "${2:-3}"
+    cmd_schedule "$@"
     ;;
   repo|init)
     configure_repo "${1:-}"

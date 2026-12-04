@@ -11,7 +11,7 @@ export HOMEBREW_NO_ASK=1
 export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}"
 export GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-30}"
 
-ALLEYUUP_VERSION="1.6.1"
+ALLEYUUP_VERSION="1.6.2"
 TOOLS_REPO="ryanpcmcquen/alleyuup"
 TOOLS_REPO_HTTPS="https://github.com/${TOOLS_REPO}.git"
 TOOLS_RAW_BASE="https://raw.githubusercontent.com/${TOOLS_REPO}/main/bin"
@@ -23,6 +23,11 @@ GREEN="\033[1;32m"
 YELLOW="\033[1;33m"
 RED="\033[1;31m"
 RESET="\033[0m"
+
+# Respect NO_COLOR and plain (non-TTY) output such as logs
+if [[ -n "${NO_COLOR:-}" ]] || { [[ ! -t 1 ]] && [[ -z "${FORCE_COLOR:-}" ]]; }; then
+  BOLD=""; BLUE=""; CYAN=""; GREEN=""; YELLOW=""; RED=""; RESET=""
+fi
 
 CONFIG_FILE="${ALLEYUUP_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/alleyuup/config}"
 REPO_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dots/repo"
@@ -41,7 +46,7 @@ ALLEYUUP_OVERRIDABLE_VARS=(
   ALLEYUUP_MAX_RUNTIME ALLEYUUP_NPM_TIMEOUT
   ALLEYUUP_BREWFILE ALLEYUUP_REPO_SYNC ALLEYUUP_SHELL ALLEYUUP_MACOS
   ALLEYUUP_MACOS_MAJOR ALLEYUUP_MACOS_CHECK_HOURS ALLEYUUP_REPO_DIR
-  ALLEYUUP_DRY_RUN ALLEYUUP_NOTIFY ALLEYUUP_LOG
+  ALLEYUUP_DRY_RUN ALLEYUUP_NOTIFY ALLEYUUP_LOG ALLEYUUP_JSON
 )
 ALLEYUUP_ENV_NAMES=()
 ALLEYUUP_ENV_VALUES=()
@@ -93,6 +98,7 @@ unset _alleyuup_env_var
 : "${ALLEYUUP_DRY_RUN:=0}"
 : "${ALLEYUUP_NOTIFY:=0}"
 : "${ALLEYUUP_LOG:=}"
+: "${ALLEYUUP_JSON:=0}"
 
 # Tracked machine config files (<repo_filename>:<target_path_in_home>)
 ALLEYUUP_CONFIG_MAPPINGS=(
@@ -178,6 +184,9 @@ FAILED_STEPS=()
 NON_DEFAULT_REPOS=()
 REPO_PULL_ERRORS=()
 CLEANUP_PATHS=()
+STEP_RESULTS=()
+RUN_START_EPOCH="$(date +%s)"
+JSON_FD_OPEN=""
 
 LOCK_DIR="${ALLEYUUP_LOCK_DIR:-${TMPDIR:-/tmp}/alleyuup.lock}"
 LOCK_HELD=0
@@ -185,7 +194,7 @@ LOCK_HELD=0
 MACHINE_REPO_LOADED=0
 MACHINE_REPO_CACHE=""
 
-resolve_self_repo() {
+resolve_self_path() {
   local source="${BASH_SOURCE[0]}"
   while [[ -L "$source" ]]; do
     local dir
@@ -193,8 +202,22 @@ resolve_self_repo() {
     source="$(readlink "$source")"
     [[ "$source" != /* ]] && source="$dir/$source"
   done
+  local dir
+  dir="$(cd -P "$(dirname "$source")" && pwd)"
+  printf '%s/%s\n' "$dir" "$(basename "$source")"
+}
+
+is_homebrew_managed() {
+  local path="${1:-}"
+  case "$path" in
+    */Cellar/alleyuup/*) return 0 ;;
+  esac
+  return 1
+}
+
+resolve_self_repo() {
   local candidate
-  candidate="$(cd -P "$(dirname "$source")" && pwd)"
+  candidate="$(dirname "$(resolve_self_path)")"
 
   # bin/alleyuup lives inside the tools repo; ask git for the repo root
   if command -v git >/dev/null 2>&1; then
@@ -341,17 +364,29 @@ check_version_status() {
   ver="$(get_version_string)"
   printf "alleyuup v%s\n" "$ver"
 
+  if is_homebrew_managed "$(resolve_self_path)"; then
+    printf "Managed by Homebrew; run 'brew upgrade alleyuup' to update.\n"
+    return 0
+  fi
+
   local repo
   if repo="$(resolve_self_repo 2>/dev/null)" && git -C "$repo" remote get-url origin >/dev/null 2>&1; then
-    local branch local_sha remote_sha
+    local branch local_sha remote_sha describe latest_tag
     branch="$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || echo "main")"
     local_sha="$(git -C "$repo" rev-parse HEAD 2>/dev/null || echo "")"
     remote_sha="$(git -C "$repo" ls-remote origin "refs/heads/$branch" 2>/dev/null | awk '{print $1}')"
+    describe="$(git -C "$repo" describe --tags --always 2>/dev/null || true)"
+    latest_tag="$(git -C "$repo" ls-remote --tags --refs --sort=-v:refname origin 'v*' 2>/dev/null | head -n 1 | sed 's#.*refs/tags/##')"
+
+    [[ -n "$describe" ]] && printf "Build: %s\n" "$describe"
+    [[ -n "$latest_tag" ]] && printf "Latest tag: %s\n" "$latest_tag"
+
     if [[ -n "$remote_sha" ]]; then
       if [[ "$local_sha" == "$remote_sha" ]]; then
-        printf "${GREEN}✓ Up to date with remote (%s)${RESET}\n" "${remote_sha:0:7}"
+        printf "${GREEN}✓ Up to date with origin/%s (%s)${RESET}\n" "$branch" "${remote_sha:0:7}"
       else
-        printf "${YELLOW}⚠ Update available on remote: %s -> %s (run 'alleyuup' or 'dots pull')${RESET}\n" "${local_sha:0:7}" "${remote_sha:0:7}"
+        printf "${YELLOW}⚠ Update available on origin/%s: %s -> %s (run 'alleyuup' or 'git -C %s pull')${RESET}\n" \
+          "$branch" "${local_sha:0:7}" "${remote_sha:0:7}" "$repo"
       fi
     fi
   elif command -v curl >/dev/null 2>&1; then
@@ -411,6 +446,7 @@ ALLEYUUP_MACOS=1                # Run macOS software updates (minor/patch & secu
 ALLEYUUP_MACOS_MAJOR=0          # Allow major macOS version upgrades (0 = block major OS upgrades)
 ALLEYUUP_MACOS_CHECK_HOURS=24   # Reuse the macOS update scan for this many hours (0 = always rescan)
 ALLEYUUP_NOTIFY=0               # macOS notification when an unattended run fails
+ALLEYUUP_JSON=0                 # Emit a machine-readable summary on stdout (or use --json)
 
 # Default branches when checking git repos in ALLEYUUP_CODE_DIR:
 ALLEYUUP_DEFAULT_BRANCHES=("main" "master" "dev" "staging")
@@ -461,6 +497,7 @@ Options:
   --no-repos           Skip pulling git repositories in ~/code
   --no-self-update     Skip pulling latest alleyuup & dots from the tools Gist
   --dry-run, -n        Report what would change without changing anything
+  --json               Print a JSON run summary on stdout (human output goes to stderr)
   --only <steps>       Run only the listed steps (comma-separated)
   --skip <steps>       Skip the listed steps (comma-separated)
   --repo [target]      Configure this machine's config/Brewfile repo (path, Gist ID/URL, or 'new')
@@ -516,6 +553,9 @@ while (( $# > 0 )); do
       ;;
     --dry-run|-n)
       ALLEYUUP_DRY_RUN=1
+      ;;
+    --json)
+      ALLEYUUP_JSON=1
       ;;
     --only)
       ONLY_STEPS="${1:-}"
@@ -607,10 +647,12 @@ run_step() {
   section "$name"
   if "$@"; then
     printf "${GREEN}✓ %s complete${RESET}\n" "$name"
+    STEP_RESULTS+=("$name|ok")
   else
     local status=$?
     printf "${YELLOW}⚠ %s exited with status %d${RESET}\n" "$name" "$status" >&2
     FAILED_STEPS+=("$name")
+    STEP_RESULTS+=("$name|failed")
   fi
 }
 
@@ -621,6 +663,7 @@ run_or_plan() {
   if is_dry_run; then
     section "$name"
     printf "Would run: %s\n" "$*"
+    STEP_RESULTS+=("$name|planned")
     return 0
   fi
   run_step "$name" "$@"
@@ -916,6 +959,49 @@ is_dry_run() {
   (( ALLEYUUP_DRY_RUN == 1 ))
 }
 
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/}"
+  s="${s//$'\t'/\\t}"
+  printf '%s' "$s"
+}
+
+emit_json_summary() {
+  (( ALLEYUUP_JSON == 1 )) || return 0
+  [[ -n "${JSON_FD_OPEN:-}" ]] || return 0
+
+  local status="ok" entry name st steps_json="" failed_json="" first=1 rev="" repo=""
+  (( ${#FAILED_STEPS[@]} > 0 )) && status="failed"
+
+  if repo="$(resolve_self_repo 2>/dev/null)"; then
+    rev="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || true)"
+  fi
+
+  if (( ${#STEP_RESULTS[@]} > 0 )); then
+    for entry in "${STEP_RESULTS[@]}"; do
+      name="${entry%%|*}"
+      st="${entry#*|}"
+      [[ $first -eq 1 ]] && first=0 || steps_json+=","
+      steps_json+="{\"name\":\"$(json_escape "$name")\",\"status\":\"$(json_escape "$st")\"}"
+    done
+  fi
+
+  first=1
+  if (( ${#FAILED_STEPS[@]} > 0 )); then
+    for entry in "${FAILED_STEPS[@]}"; do
+      [[ $first -eq 1 ]] && first=0 || failed_json+=","
+      failed_json+="\"$(json_escape "$entry")\""
+    done
+  fi
+
+  printf '{"version":"%s","revision":"%s","status":"%s","duration_seconds":%d,"steps":[%s],"failed":[%s]}\n' \
+    "$ALLEYUUP_VERSION" "$(json_escape "$rev")" "$status" \
+    "$(( $(date +%s) - RUN_START_EPOCH ))" "$steps_json" "$failed_json" >&3
+}
+
 # Post a macOS notification (used by unattended scheduled runs)
 notify() {
   (( ALLEYUUP_NOTIFY == 1 )) || return 0
@@ -943,6 +1029,11 @@ has_working_cmd() {
 }
 
 self_update_tools() {
+  if is_homebrew_managed "$(resolve_self_path)"; then
+    printf "alleyuup is managed by Homebrew; run 'brew upgrade alleyuup' to update.\n"
+    return 0
+  fi
+
   local repo
   if repo="$(resolve_self_repo)"; then
     if git -C "$repo" remote get-url origin >/dev/null 2>&1; then
@@ -1735,6 +1826,11 @@ if (( PRINT_STEPS == 1 )); then
   exit 0
 fi
 
+if (( ALLEYUUP_JSON == 1 )); then
+  exec 3>&1 1>&2
+  JSON_FD_OPEN=1
+fi
+
 if ! acquire_lock; then
   exit 0
 fi
@@ -1751,6 +1847,7 @@ if (( ALLEYUUP_SELF_UPDATE == 1 )); then
   if is_dry_run; then
     section "Self-Update (alleyuup)"
     printf "Would check for alleyuup & dots updates.\n"
+    STEP_RESULTS+=("Self-Update (alleyuup)|planned")
   else
     run_step "Self-Update (alleyuup)" self_update_tools
   fi
@@ -1792,7 +1889,8 @@ if (( ALLEYUUP_OPENCODE_STANDALONE == 1 )) && [[ -x "$HOME/.opencode/bin/opencod
 fi
 
 if (( ALLEYUUP_OPENCLAW == 1 )) && has_working_cmd openclaw; then
-  if ! openclaw update status 2>/dev/null | grep -q "Managed by OpenClaw.app"; then
+  openclaw_status="$(openclaw update status 2>/dev/null || true)"
+  if [[ "$openclaw_status" != *"Managed by OpenClaw.app"* ]]; then
     run_or_plan "OpenClaw CLI" openclaw update --yes
   fi
 fi
@@ -1865,6 +1963,8 @@ fi
 if declare -F alleyuup_after >/dev/null 2>&1; then
   run_step "Custom Post-Upgrade Hook (alleyuup_after)" alleyuup_after
 fi
+
+emit_json_summary
 
 printf "\n"
 if (( ${#FAILED_STEPS[@]} > 0 )); then
