@@ -7,6 +7,7 @@ set -l alleyuup_steps self-update brew mas agy claude opencode openclaw nvm npm 
 complete -c alleyuup -s h -l help -d 'Show help'
 complete -c alleyuup -s v -l version -d 'Print version and git revision'
 complete -c alleyuup -s n -l dry-run -d 'Preview changes without applying them'
+complete -c alleyuup -l json -d 'Print a JSON run summary on stdout'
 complete -c alleyuup -l fast -d 'Skip macOS system updates'
 complete -c alleyuup -l no-macos -d 'Skip macOS system updates'
 complete -c alleyuup -l no-repos -d 'Skip git pulls in ~/code'

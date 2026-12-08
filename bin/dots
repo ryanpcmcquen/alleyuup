@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOTS_VERSION="1.6.4"
+DOTS_VERSION="1.6.5"
 
 BOLD="\033[1m"
 BLUE="\033[1;34m"
@@ -79,6 +79,19 @@ resolve_alleyuup_bin() {
     ALLEYUUP_BIN="$(command -v alleyuup)"
   fi
   [[ -n "$ALLEYUUP_BIN" ]]
+}
+
+# Path to the alleyuup executable actually in use (clone or Homebrew)
+alleyuup_path() {
+  if resolve_alleyuup_bin; then
+    printf '%s\n' "$ALLEYUUP_BIN"
+    return 0
+  fi
+  if [[ -x "$HOME/bin/alleyuup" ]]; then
+    printf '%s\n' "$HOME/bin/alleyuup"
+    return 0
+  fi
+  return 1
 }
 
 load_sensitive_patterns() {
@@ -349,8 +362,9 @@ cmd_link() {
   ensure_repo_dir
 
   # Ensure alleyuup.conf exists in the machine repo so it can be linked and customized
-  if [[ ! -f "$REPO_DIR/alleyuup.conf" ]] && [[ -x "$HOME/bin/alleyuup" ]]; then
-    ALLEYUUP_CONFIG="$REPO_DIR/alleyuup.conf" "$HOME/bin/alleyuup" --init-config >/dev/null 2>&1 || true
+  local alleyuup_bin=""
+  if [[ ! -f "$REPO_DIR/alleyuup.conf" ]] && alleyuup_bin="$(alleyuup_path)"; then
+    ALLEYUUP_CONFIG="$REPO_DIR/alleyuup.conf" "$alleyuup_bin" --init-config >/dev/null 2>&1 || true
   fi
 
   printf "\n${BLUE}==> Linking machine configs from %s${RESET}\n" "$REPO_DIR"
@@ -621,6 +635,7 @@ weekday_name() {
 schedule_plist_content() {
   local hour="$1"
   local day="$2"
+  local alleyuup_bin="$3"
   local label="com.ryanmcquen.alleyuup"
   local log="$HOME/Library/Logs/alleyuup.log"
 
@@ -633,7 +648,7 @@ schedule_plist_content() {
   <string>$label</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$HOME/bin/alleyuup</string>
+    <string>$alleyuup_bin</string>
     <string>--fast</string>
   </array>
   <key>EnvironmentVariables</key>
@@ -729,11 +744,21 @@ cmd_schedule() {
       fi
       ;;
     print)
-      schedule_plist_content "$hour" "$day_num"
+      local schedule_bin=""
+      if ! schedule_bin="$(alleyuup_path)"; then
+        printf "${RED}alleyuup not found on PATH; install it first.${RESET}\n" >&2
+        exit 1
+      fi
+      schedule_plist_content "$hour" "$day_num" "$schedule_bin"
       ;;
     install)
+      local schedule_bin=""
+      if ! schedule_bin="$(alleyuup_path)"; then
+        printf "${RED}alleyuup not found on PATH; install it first.${RESET}\n" >&2
+        exit 1
+      fi
       mkdir -p "$plist_dir" "$(dirname "$log")"
-      schedule_plist_content "$hour" "$day_num" > "$plist"
+      schedule_plist_content "$hour" "$day_num" "$schedule_bin" > "$plist"
       launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
       if launchctl bootstrap "gui/$(id -u)" "$plist" >/dev/null 2>&1; then
         :
@@ -794,22 +819,33 @@ cmd_doctor() {
     if [[ -n "$(git -C "$tools_dir" status --porcelain 2>/dev/null)" ]]; then
       health_warn "tools repo has uncommitted changes"
     fi
+  elif is_homebrew_managed "$(resolve_self_path)"; then
+    health_ok "managed by Homebrew: $(resolve_self_path)"
+    if command -v alleyuup >/dev/null 2>&1; then
+      health_ok "alleyuup on PATH: $(command -v alleyuup)"
+    else
+      health_bad "alleyuup is not on PATH"
+    fi
   else
-    health_warn "dots is not running from a git clone; run install.sh"
+    health_warn "alleyuup is not running from a git clone; run install.sh"
   fi
 
   printf "\n${BLUE}==> Completions${RESET}\n"
-  local fish_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions"
-  if [[ -f "$fish_dir/alleyuup.fish" ]] && [[ -f "$fish_dir/dots.fish" ]]; then
-    health_ok "fish: $fish_dir"
+  if is_homebrew_managed "$(resolve_self_path)"; then
+    health_ok "completions provided by Homebrew"
   else
-    health_warn "fish completions not linked (run 'dots link')"
-  fi
-  local zsh_dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions"
-  if [[ -f "$zsh_dir/_alleyuup" ]] && [[ -f "$zsh_dir/_dots" ]]; then
-    health_ok "zsh: $zsh_dir"
-  else
-    health_warn "zsh completions not linked (run 'dots link')"
+    local fish_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions"
+    if [[ -f "$fish_dir/alleyuup.fish" ]] && [[ -f "$fish_dir/dots.fish" ]]; then
+      health_ok "fish: $fish_dir"
+    else
+      health_warn "fish completions not linked (run 'dots link')"
+    fi
+    local zsh_dir="${XDG_DATA_HOME:-$HOME/.local/share}/zsh/site-functions"
+    if [[ -f "$zsh_dir/_alleyuup" ]] && [[ -f "$zsh_dir/_dots" ]]; then
+      health_ok "zsh: $zsh_dir"
+    else
+      health_warn "zsh completions not linked (run 'dots link')"
+    fi
   fi
 
   printf "\n${BLUE}==> Machine repo${RESET}\n"

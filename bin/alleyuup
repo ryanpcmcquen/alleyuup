@@ -11,7 +11,7 @@ export HOMEBREW_NO_ASK=1
 export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}"
 export GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-30}"
 
-ALLEYUUP_VERSION="1.6.4"
+ALLEYUUP_VERSION="1.6.5"
 TOOLS_REPO="ryanpcmcquen/alleyuup"
 TOOLS_REPO_HTTPS="https://github.com/${TOOLS_REPO}.git"
 TOOLS_RAW_BASE="https://raw.githubusercontent.com/${TOOLS_REPO}/main/bin"
@@ -371,7 +371,17 @@ check_version_status() {
   printf "alleyuup v%s\n" "$ver"
 
   if is_homebrew_managed "$(resolve_self_path)"; then
-    printf "Managed by Homebrew; run 'brew upgrade alleyuup' to update.\n"
+    if command -v brew >/dev/null 2>&1; then
+      local outdated=""
+      outdated="$(brew outdated --quiet alleyuup 2>/dev/null || true)"
+      if [[ -n "$outdated" ]]; then
+        printf "${YELLOW}⚠ Update available via Homebrew; run 'brew upgrade alleyuup'.${RESET}\n"
+      else
+        printf "${GREEN}✓ Homebrew reports the latest version.${RESET}\n"
+      fi
+    else
+      printf "Managed by Homebrew; run 'brew upgrade alleyuup' to update.\n"
+    fi
     return 0
   fi
 

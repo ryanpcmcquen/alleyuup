@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.5
+
+- `dots schedule` now uses the resolved `alleyuup` path, so Homebrew-only installs get a working launchd job.
+- `dots link` seeds `alleyuup.conf` via the resolved binary instead of assuming `~/bin/alleyuup`.
+- `dots doctor` recognizes Homebrew installs (scripts and completions) instead of reporting them as unlinked.
+- `alleyuup --check` reports Homebrew outdated status.
+
 ## 1.6.4
 
 - `dots` reports `(Homebrew)` and refuses to treat the Homebrew prefix as a tools clone.

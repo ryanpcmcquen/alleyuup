@@ -128,6 +128,7 @@ check "plist avoids duplicate launchd logging" "0" "$(printf '%s\n' "$plist_out"
 plist_day_out="$("$DOTS" schedule print --day WED --hour 5 2>&1)"
 check_contains "plist honors --day" "<integer>3</integer>" "$plist_day_out"
 check_contains "plist honors --hour" "<integer>5</integer>" "$plist_day_out"
+check_contains "plist uses the resolved alleyuup path" "$tools/bin/alleyuup" "$plist_day_out"
 
 "$DOTS" schedule print --day FUNDAY >/dev/null 2>&1
 check_exit "invalid --day exits non-zero" "1" "$?"

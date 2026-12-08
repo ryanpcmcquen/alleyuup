@@ -10,6 +10,7 @@ _arguments -s \
   '(-h --help)'{-h,--help}'[Show help]' \
   '(-v --version)'{-v,--version}'[Print version and git revision]' \
   '(-n --dry-run)'{-n,--dry-run}'[Preview changes without applying them]' \
+  '--json[Print a JSON run summary on stdout]' \
   '--fast[Skip macOS system updates]' \
   '--no-macos[Skip macOS system updates]' \
   '--no-repos[Skip git pulls in ~/code]' \
