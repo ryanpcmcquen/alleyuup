@@ -47,7 +47,7 @@ alleyuup --only brew,mas    # run only these steps
 alleyuup --skip npm,repos   # run everything except these
 alleyuup --config           # edit ~/.config/alleyuup/config
 alleyuup --print-steps      # show resolved step toggles
-alleyuup --check            # compare the local copy with the repo
+alleyuup --check            # show release tag and commits ahead/behind
 ```
 
 Step keys: `self-update brew mas agy claude opencode openclaw nvm npm pnpm rustup uv pipx gh-ext repos flint scribe local-projects brewfile repo-sync shell macos`
@@ -56,6 +56,7 @@ Step keys: `self-update brew mas agy claude opencode openclaw nvm npm pnpm rustu
 
 - **Per-machine config**: `~/.config/alleyuup/config` is symlinked to `alleyuup.conf` in the machine Gist. Any `ALLEYUUP_*` toggle can be set to `0`; lists like `ALLEYUUP_BREW_IGNORE`, `ALLEYUUP_CASK_IGNORE`, `ALLEYUUP_NPM_IGNORE`, and `ALLEYUUP_REPO_IGNORE` skip specific items. Hooks (`alleyuup_before`, `alleyuup_after`) and step overrides (`alleyuup_override_homebrew`, `alleyuup_override_npm`) can be defined there too.
 - **Precedence**: defaults < config file < environment < CLI flags.
+- **Update checks**: `--check` compares this clone with `origin`, shows commits ahead/behind, and reports a newer semantic release tag when available. Homebrew installs use `brew outdated` instead.
 - **Safety**: a lock prevents overlapping runs; a lock older than `ALLEYUUP_LOCK_MAX_HOURS` (default 6) is reclaimed.
 - **Network bounds**: `ALLEYUUP_NET_TIMEOUT` (default 180s) caps each git operation; `ALLEYUUP_NPM_TIMEOUT` (default 900s) caps global npm updates. Optional `ALLEYUUP_MAX_RUNTIME` aborts an entire run.
 - **macOS updates**: only same-major updates are installed (`ALLEYUUP_MACOS_MAJOR=1` allows upgrades). Scans are cached for `ALLEYUUP_MACOS_CHECK_HOURS` (default 24).

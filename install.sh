@@ -2,6 +2,8 @@
 set -euo pipefail
 
 REPO="ryanpcmcquen/alleyuup"
+REPO_HTTPS_URL="${ALLEYUUP_REPO_URL:-https://github.com/${REPO}.git}"
+REPO_SSH_URL="git@github.com:${REPO}.git"
 TOOLS_DIR="${ALLEYUUP_TOOLS_DIR:-$HOME/code/alleyuup}"
 BIN_DIR="${ALLEYUUP_BIN_DIR:-$HOME/bin}"
 
@@ -19,12 +21,13 @@ if [[ -d "$TOOLS_DIR/.git" ]]; then
   git -C "$TOOLS_DIR" pull --rebase origin main
 else
   printf "Cloning %s into %s...\n" "$REPO" "$TOOLS_DIR"
-  if ! git clone "https://github.com/${REPO}.git" "$TOOLS_DIR" 2>/dev/null; then
-    git clone "git@github.com:${REPO}.git" "$TOOLS_DIR"
+  if ! git clone "$REPO_HTTPS_URL" "$TOOLS_DIR" 2>/dev/null; then
+    git clone "$REPO_SSH_URL" "$TOOLS_DIR"
   fi
   # Prefer SSH once authentication is known to work
-  if [[ "$(ssh -o BatchMode=yes -o ConnectTimeout=3 -T git@github.com 2>&1 || true)" == *"successfully authenticated"* ]]; then
-    git -C "$TOOLS_DIR" remote set-url origin "git@github.com:${REPO}.git"
+  if [[ -z "${ALLEYUUP_REPO_URL:-}" ]] && \
+    [[ "$(ssh -o BatchMode=yes -o ConnectTimeout=3 -T git@github.com 2>&1 || true)" == *"successfully authenticated"* ]]; then
+    git -C "$TOOLS_DIR" remote set-url origin "$REPO_SSH_URL"
   fi
 fi
 

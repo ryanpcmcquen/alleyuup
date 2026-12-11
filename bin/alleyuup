@@ -11,7 +11,7 @@ export HOMEBREW_NO_ASK=1
 export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}"
 export GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-30}"
 
-ALLEYUUP_VERSION="1.6.5"
+ALLEYUUP_VERSION="1.7.0"
 TOOLS_REPO="ryanpcmcquen/alleyuup"
 TOOLS_REPO_HTTPS="https://github.com/${TOOLS_REPO}.git"
 TOOLS_RAW_BASE="https://raw.githubusercontent.com/${TOOLS_REPO}/main/bin"
@@ -365,6 +365,30 @@ get_version_string() {
   fi
 }
 
+version_is_newer() {
+  local left="${1#v}"
+  local right="${2#v}"
+  awk -v left="$left" -v right="$right" '
+    BEGIN {
+      split(left, lparts, /[-+]/)
+      split(right, rparts, /[-+]/)
+      split(lparts[1], l, ".")
+      split(rparts[1], r, ".")
+
+      for (i = 1; i <= 3; i++) {
+        if ((l[i] + 0) > (r[i] + 0)) exit 0
+        if ((l[i] + 0) < (r[i] + 0)) exit 1
+      }
+
+      left_pre = (index(left, "-") > 0)
+      right_pre = (index(right, "-") > 0)
+      if (left_pre && !right_pre) exit 1
+      if (!left_pre && right_pre) exit 0
+      exit 1
+    }
+  '
+}
+
 check_version_status() {
   local ver
   ver="$(get_version_string)"
@@ -387,22 +411,50 @@ check_version_status() {
 
   local repo
   if repo="$(resolve_self_repo 2>/dev/null)" && git -C "$repo" remote get-url origin >/dev/null 2>&1; then
-    local branch local_sha remote_sha describe latest_tag
+    local branch local_sha remote_sha describe latest_tag counts ahead behind installed_tag nearest_tag tag_ahead
     branch="$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || echo "main")"
     local_sha="$(git -C "$repo" rev-parse HEAD 2>/dev/null || echo "")"
-    remote_sha="$(git -C "$repo" ls-remote origin "refs/heads/$branch" 2>/dev/null | awk '{print $1}')"
+    if ! run_with_timeout "${ALLEYUUP_NET_TIMEOUT:-180}" \
+      git -C "$repo" fetch --quiet --tags origin \
+      "+refs/heads/$branch:refs/remotes/origin/$branch"; then
+      printf "${YELLOW}⚠ Could not fetch origin/%s to check for updates.${RESET}\n" "$branch"
+      return 1
+    fi
+
+    remote_sha="$(git -C "$repo" rev-parse "refs/remotes/origin/$branch" 2>/dev/null || true)"
     describe="$(git -C "$repo" describe --tags --always 2>/dev/null || true)"
-    latest_tag="$(git -C "$repo" ls-remote --tags --refs --sort=-v:refname origin 'v*' 2>/dev/null | head -n 1 | sed 's#.*refs/tags/##')"
+    latest_tag="$(git -C "$repo" tag --list 'v*' --sort=-version:refname | head -n 1)"
+    installed_tag="v${ALLEYUUP_VERSION}"
+    nearest_tag="$(git -C "$repo" describe --tags --abbrev=0 HEAD 2>/dev/null || true)"
 
     [[ -n "$describe" ]] && printf "Build: %s\n" "$describe"
-    [[ -n "$latest_tag" ]] && printf "Latest tag: %s\n" "$latest_tag"
+    [[ -n "$latest_tag" ]] && printf "Latest release: %s\n" "$latest_tag"
+    if [[ -n "$latest_tag" ]] && version_is_newer "$latest_tag" "$installed_tag"; then
+      printf "${YELLOW}⚠ Release available: %s (this script declares %s).${RESET}\n" \
+        "$latest_tag" "$installed_tag"
+    fi
+    if [[ -n "$nearest_tag" ]]; then
+      tag_ahead="$(git -C "$repo" rev-list --count "${nearest_tag}..HEAD" 2>/dev/null || echo 0)"
+      if [[ "$tag_ahead" =~ ^[0-9]+$ ]] && (( tag_ahead > 0 )); then
+        printf "Local build is %s commit(s) ahead of %s.\n" "$tag_ahead" "$nearest_tag"
+      fi
+    fi
 
     if [[ -n "$remote_sha" ]]; then
-      if [[ "$local_sha" == "$remote_sha" ]]; then
+      counts="$(git -C "$repo" rev-list --left-right --count "HEAD...refs/remotes/origin/$branch" 2>/dev/null || echo "")"
+      read -r ahead behind <<< "$counts"
+      ahead="${ahead:-0}"
+      behind="${behind:-0}"
+
+      if (( ahead == 0 && behind == 0 )); then
         printf "${GREEN}✓ Up to date with origin/%s (%s)${RESET}\n" "$branch" "${remote_sha:0:7}"
       else
-        printf "${YELLOW}⚠ Update available on origin/%s: %s -> %s (run 'alleyuup' or 'git -C %s pull')${RESET}\n" \
-          "$branch" "${local_sha:0:7}" "${remote_sha:0:7}" "$repo"
+        printf "${YELLOW}⚠ origin/%s comparison: %s commit(s) ahead, %s behind.${RESET}\n" \
+          "$branch" "$ahead" "$behind"
+        printf "  Local:  %s\n  Remote: %s\n" "${local_sha:0:7}" "${remote_sha:0:7}"
+        if (( behind > 0 )); then
+          printf "  Update with: git -C %s pull --rebase origin %s\n" "$repo" "$branch"
+        fi
       fi
     fi
   elif command -v curl >/dev/null 2>&1; then

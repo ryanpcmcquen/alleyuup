@@ -214,6 +214,73 @@ check_contains "json reports overall status" '"status":"ok"' "$json_out"
 check_contains "json lists planned steps" '"status":"planned"' "$json_out"
 check_contains "json includes the failed list" '"failed":[' "$json_out"
 
+printf '\nversion check: local git remote\n'
+check_root="$(mktemp -d "${TMPDIR:-/tmp}/alleyuup-check.XXXXXX")"
+check_bare="$check_root/origin.git"
+check_work="$check_root/work"
+check_other="$check_root/other"
+git init -q --bare "$check_bare"
+git init -q -b main "$check_work"
+git -C "$check_work" config user.name "Test User"
+git -C "$check_work" config user.email "test@example.com"
+printf 'base\n' > "$check_work/file"
+git -C "$check_work" add file
+git -C "$check_work" commit -qm "base"
+git -C "$check_work" tag v1.7.0
+git -C "$check_work" remote add origin "$check_bare"
+git -C "$check_work" push -qu origin main --tags
+
+check_result="$(run_helper "$check_work" '
+  resolve_self_repo() { printf "%s\n" "$FIXTURE"; }
+  check_version_status
+')"
+check_contains "reports the latest release tag" "Latest release: v1.7.0" "$check_result"
+check_contains "reports same-branch up-to-date" "Up to date with origin/main" "$check_result"
+
+git clone -q "$check_bare" "$check_other"
+git -C "$check_other" config user.name "Test User"
+git -C "$check_other" config user.email "test@example.com"
+printf 'release\n' >> "$check_other/file"
+git -C "$check_other" commit -qam "release"
+git -C "$check_other" tag v1.8.0
+git -C "$check_other" push -qu origin main --tags
+
+check_result="$(run_helper "$check_work" '
+  resolve_self_repo() { printf "%s\n" "$FIXTURE"; }
+  check_version_status
+')"
+check_contains "reports a newer release tag" "Release available: v1.8.0" "$check_result"
+check_contains "reports commits behind origin" "0 commit(s) ahead, 1 behind" "$check_result"
+
+printf 'local work\n' >> "$check_work/file"
+git -C "$check_work" add file
+git -C "$check_work" commit -qm "local-only"
+check_result="$(run_helper "$check_work" '
+  resolve_self_repo() { printf "%s\n" "$FIXTURE"; }
+  check_version_status
+')"
+check_contains "reports local commits ahead of origin" "1 commit(s) ahead, 1 behind" "$check_result"
+check_contains "reports local commits relative to the installed tag" "1 commit(s) ahead of v1.7.0" "$check_result"
+rm -rf "$check_root"
+
+printf '\nsemantic version comparison\n'
+version_out="$(run_helper "" '
+  version_is_newer v1.7.0 v1.6.9 && echo newer
+  version_is_newer v1.6.9 v1.7.0 || echo older
+  version_is_newer v1.7.0 v1.7.0 || echo same
+  version_is_newer v1.7.0 v1.7.0-rc.1 && echo stable-newer
+')"
+check_contains "compares major/minor/patch numerically" "newer" "$version_out"
+check_contains "stable release is newer than prerelease" "stable-newer" "$version_out"
+
+printf '\nHomebrew version check\n'
+brew_check_out="$(run_helper "" '
+  resolve_self_path() { printf "/opt/homebrew/Cellar/alleyuup/1.7.0/bin/alleyuup\n"; }
+  brew() { printf "alleyuup\\n"; }
+  check_version_status
+')"
+check_contains "Homebrew --check points to brew upgrade" "brew upgrade alleyuup" "$brew_check_out"
+
 printf '\nwatchdog does not block the repo step\n'
 wd_root="$(mktemp -d "${TMPDIR:-/tmp}/alleyuup-wd.XXXXXX")"
 mkdir -p "$wd_root/home/bin" "$wd_root/code/proj/.git" "$wd_root/lock-parent"

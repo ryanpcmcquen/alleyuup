@@ -39,6 +39,7 @@ jobs:
       - name: Installer smoke test
         run: |
           tmp="$(mktemp -d)"
+          ALLEYUUP_REPO_URL="$GITHUB_WORKSPACE" \
           ALLEYUUP_TOOLS_DIR="$tmp/tools" \
           ALLEYUUP_BIN_DIR="$tmp/bin" \
           XDG_CONFIG_HOME="$tmp/config" \

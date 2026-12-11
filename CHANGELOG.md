@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0
+
+- `alleyuup --check` reports the latest semantic release and local/remote commit counts.
+- Homebrew formula caveats explain setup and the optional weekly schedule; tests verify Homebrew management.
+- CI installer smoke test clones the checked-out revision instead of the public default branch.
+- Homebrew tap CI runs strict audit, style, and formula installation/tests.
+
 ## 1.6.5
 
 - `dots schedule` now uses the resolved `alleyuup` path, so Homebrew-only installs get a working launchd job.
