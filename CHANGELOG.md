@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- Fix `--check` dispatch so its git fetch helper is available before the check runs.
+- Stabilize the offline version-check fixture by setting the bare test remote's default branch.
+
 ## 1.7.0
 
 - `alleyuup --check` reports the latest semantic release and local/remote commit counts.

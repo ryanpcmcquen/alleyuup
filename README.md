@@ -26,6 +26,7 @@ brew install ryanpcmcquen/tap/alleyuup
 ```
 
 Both install `alleyuup`, `dots`, and their Fish/Zsh completions. A Homebrew install upgrades with `brew upgrade alleyuup`; the script detects this and skips self-update so it never overwrites the Cellar copy.
+The Homebrew tap checks GitHub releases daily and updates the formula automatically.
 
 Then connect this machine's config Gist:
 
