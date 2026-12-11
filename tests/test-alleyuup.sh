@@ -229,6 +229,7 @@ git -C "$check_work" commit -qm "base"
 git -C "$check_work" tag v1.7.0
 git -C "$check_work" remote add origin "$check_bare"
 git -C "$check_work" push -qu origin main --tags
+git --git-dir="$check_bare" symbolic-ref HEAD refs/heads/main
 
 check_result="$(run_helper "$check_work" '
   resolve_self_repo() { printf "%s\n" "$FIXTURE"; }
@@ -237,7 +238,7 @@ check_result="$(run_helper "$check_work" '
 check_contains "reports the latest release tag" "Latest release: v1.7.0" "$check_result"
 check_contains "reports same-branch up-to-date" "Up to date with origin/main" "$check_result"
 
-git clone -q "$check_bare" "$check_other"
+git clone -q --branch main "$check_bare" "$check_other"
 git -C "$check_other" config user.name "Test User"
 git -C "$check_other" config user.email "test@example.com"
 printf 'release\n' >> "$check_other/file"
